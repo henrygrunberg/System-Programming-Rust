@@ -1,60 +1,75 @@
-pub fn change_directory(args: &[String]) {
-    if args.len() > 1 {
-        eprintln!("cd: too many arguments");
-        return;
-    }
+use std::io::{self, Write};
 
-    let target_dir = if args.is_empty() {
-        match std::env::var("HOME") {
+pub const NAMES: [&str; 4] = ["alias", "cd", "exit", "ls"];
+
+pub fn change_directory(args: &[String], err: &mut dyn Write) -> io::Result<bool> {
+    let target_dir = match args {
+        [] => match std::env::var("HOME") {
             Ok(home) => home,
             Err(e) => {
-                eprintln!("cd: HOME: {e}");
-                return;
+                writeln!(err, "cd: HOME: {e}")?;
+                return Ok(false);
             }
+        },
+        [dir] => dir.clone(),
+        _ => {
+            writeln!(err, "cd: too many arguments")?;
+            return Ok(false);
         }
-    } else {
-        args[0].clone()
     };
 
     if let Err(e) = std::env::set_current_dir(&target_dir) {
-        eprintln!("cd: {target_dir}: {e}");
+        writeln!(err, "cd: {target_dir}: {e}")?;
+        return Ok(false);
     }
+    Ok(true)
 }
 
-pub fn list_directory(args: &[String]) {
+pub fn list_directory(args: &[String], out: &mut dyn Write, err: &mut dyn Write) -> io::Result<bool> {
     if args.is_empty() {
-        list_path(".", false);
-        return;
+        return list_path(".", false, out, err);
     }
 
     let show_headers = args.len() > 1;
+    let mut succeeded = true;
     for path in args {
-        list_path(path, show_headers);
+        succeeded &= list_path(path, show_headers, out, err)?;
     }
+    Ok(succeeded)
 }
 
-fn list_path(path: &str, show_header: bool) {
+fn list_path(path: &str, show_header: bool, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<bool> {
     match std::fs::metadata(path) {
-        Err(e) => eprintln!("ls: {path}: {e}"),
-        Ok(metadata) if !metadata.is_dir() => println!("{path}"),
+        Err(e) => {
+            writeln!(err, "ls: {path}: {e}")?;
+            Ok(false)
+        }
+        Ok(metadata) if !metadata.is_dir() => {
+            writeln!(out, "{path}")?;
+            Ok(true)
+        }
         Ok(_) => match read_entry_names(path) {
             Ok(names) => {
                 if show_header {
-                    println!("{path}:");
+                    writeln!(out, "{path}:")?;
                 }
                 for name in names {
-                    println!("{name}");
+                    writeln!(out, "{name}")?;
                 }
                 if show_header {
-                    println!();
+                    writeln!(out)?;
                 }
+                Ok(true)
             }
-            Err(e) => eprintln!("ls: {path}: {e}"),
+            Err(e) => {
+                writeln!(err, "ls: {path}: {e}")?;
+                Ok(false)
+            }
         },
     }
 }
 
-fn read_entry_names(dir: &str) -> std::io::Result<Vec<String>> {
+fn read_entry_names(dir: &str) -> io::Result<Vec<String>> {
     let mut names = Vec::new();
 
     for entry in std::fs::read_dir(dir)? {

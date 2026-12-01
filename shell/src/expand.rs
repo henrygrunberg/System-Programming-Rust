@@ -1,12 +1,7 @@
 use std::path::Path;
 
 pub fn expand_words(words: &[&str]) -> Vec<String> {
-    words
-        .iter()
-        .map(|word| expand_tilde(word))
-        .map(|word| expand_dot(&word))
-        .flat_map(|word| expand_star(&word))
-        .collect()
+    words.iter().map(|word| expand_tilde(word)).map(|word| expand_dot(&word)).flat_map(|word| expand_star(&word)).collect()
 }
 
 fn expand_tilde(word: &str) -> String {
@@ -42,10 +37,7 @@ fn expand_star(word: &str) -> Vec<String> {
     let mut paths = vec![start.to_string()];
 
     for component in word.split('/').filter(|part| !part.is_empty()) {
-        paths = paths
-            .iter()
-            .flat_map(|base| expand_component(base, component))
-            .collect();
+        paths = paths.iter().flat_map(|base| expand_component(base, component)).collect();
     }
 
     if paths.is_empty() {
@@ -59,11 +51,7 @@ fn expand_star(word: &str) -> Vec<String> {
 fn expand_component(base: &str, component: &str) -> Vec<String> {
     if !component.contains('*') {
         let path = Path::new(base).join(component);
-        return if path.exists() {
-            vec![path.to_string_lossy().into_owned()]
-        } else {
-            Vec::new()
-        };
+        return if path.exists() { vec![path.to_string_lossy().into_owned()] } else { Vec::new() };
     }
 
     let directory = if base.is_empty() { "." } else { base };
