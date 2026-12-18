@@ -1,6 +1,6 @@
 use std::io::{self, Write};
 
-pub const NAMES: [&str; 4] = ["alias", "cd", "exit", "ls"];
+pub const NAMES: [&str; 6] = ["alias", "cd", "exit", "ls", "pwd", "wait"];
 
 pub fn change_directory(args: &[String], err: &mut dyn Write) -> io::Result<bool> {
     let target_dir = match args {
@@ -22,6 +22,11 @@ pub fn change_directory(args: &[String], err: &mut dyn Write) -> io::Result<bool
         writeln!(err, "cd: {target_dir}: {e}")?;
         return Ok(false);
     }
+    Ok(true)
+}
+
+pub fn print_working_directory(out: &mut dyn Write) -> io::Result<bool> {
+    writeln!(out, "{}", std::env::current_dir()?.display())?;
     Ok(true)
 }
 

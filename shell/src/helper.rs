@@ -9,7 +9,7 @@ use rustyline::hint::HistoryHinter;
 use rustyline::{Context, Helper, Hinter, Validator};
 
 use crate::alias::Aliases;
-use crate::{builtins, chain, redirect};
+use crate::builtins;
 
 const GREEN: &str = "\x1b[32m";
 const RED: &str = "\x1b[31m";
@@ -69,7 +69,7 @@ impl Completer for ShellHelper {
         let word_start = before_cursor.trim_end_matches(|c: char| !c.is_whitespace()).len();
         let prefix = &before_cursor[word_start..];
 
-        let is_command_position = before_cursor[..word_start].split_whitespace().next_back().is_none_or(chain::is_operator);
+        let is_command_position = before_cursor[..word_start].split_whitespace().next_back().is_none_or(is_separator);
         if !is_command_position || prefix.contains('/') {
             return self.filename_completer.complete(line, pos, ctx);
         }
@@ -94,13 +94,13 @@ impl Highlighter for ShellHelper {
 
             let color = if word.is_empty() {
                 None
-            } else if chain::is_operator(word) {
+            } else if is_separator(word) {
                 expects_command = true;
                 Some(CYAN)
             } else if expects_command {
                 expects_command = false;
                 Some(if self.is_command(word) { GREEN } else { RED })
-            } else if redirect::is_operator(word) {
+            } else if is_redirect(word) {
                 Some(YELLOW)
             } else {
                 None
@@ -125,6 +125,14 @@ impl Highlighter for ShellHelper {
     fn highlight_char(&self, _line: &str, _pos: usize, kind: CmdKind) -> bool {
         kind != CmdKind::MoveCursor
     }
+}
+
+fn is_separator(word: &str) -> bool {
+    matches!(word, ";" | "&&" | "||" | "|" | "&")
+}
+
+fn is_redirect(word: &str) -> bool {
+    matches!(word, ">" | ">>" | "2>" | "2>>")
 }
 
 fn path_dirs() -> Vec<PathBuf> {

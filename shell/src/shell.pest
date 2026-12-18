@@ -1,0 +1,26 @@
+WHITESPACE = _{ " " | "\t" }
+
+line       = { SOI ~ (pipeline ~ (separator ~ pipeline)* ~ (then | background)?)? ~ EOI }
+words      = { SOI ~ word* ~ EOI }
+separator  = _{ and | or | then | background }
+and        = { "&&" }
+or         = { "||" }
+then       = { ";" }
+background = { "&" }
+
+pipeline          = { command ~ ("|" ~ command)* }
+command           = { assignment+ ~ !argument | argument+ }
+argument          = _{ redirect | word }
+assignment        = ${ name ~ "=" ~ word? }
+redirect          = { redirect_operator ~ word }
+redirect_operator = @{ "2>>" | "2>" | ">>" | ">" }
+
+word               = ${ (unquoted | single_quoted | double_quoted | variable)+ }
+single_quoted      = _{ "'" ~ single_quoted_text ~ "'" }
+double_quoted      = _{ "\"" ~ (escape | variable | double_quoted_text)* ~ "\"" }
+single_quoted_text = @{ (!"'" ~ ANY)* }
+double_quoted_text = @{ (!("\"" | escape | variable) ~ ANY)+ }
+escape             = @{ "\\" ~ ("\"" | "\\" | "$") }
+variable           = @{ "$" ~ ("?" | name) }
+unquoted           = @{ (!(WHITESPACE | "'" | "\"" | ";" | "&" | "|" | ">" | variable) ~ ANY)+ }
+name               = @{ (ASCII_ALPHA | "_") ~ (ASCII_ALPHANUMERIC | "_")* }

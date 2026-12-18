@@ -1,17 +1,24 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::io::{self, Write};
+
+use crate::parser::{self, Part, Word};
 
 pub type Aliases = BTreeMap<String, String>;
 
-pub fn substitute<'a>(words: &[&'a str], aliases: &'a Aliases) -> Vec<&'a str> {
-    let Some((first, rest)) = words.split_first() else {
-        return Vec::new();
-    };
+pub fn substitute(words: &[Word], aliases: &Aliases) -> Vec<Word> {
+    let mut words = words.to_vec();
+    let mut substituted_names = HashSet::new();
 
-    match aliases.get(*first) {
-        Some(value) => value.split_whitespace().chain(rest.iter().copied()).collect(),
-        None => words.to_vec(),
+    // `substituted_names` stops self-referencing aliases like `alias ls='ls -a'` from looping forever.
+    while let Some([Part::Unquoted(name)]) = words.first().map(Vec::as_slice)
+        && let Some(value) = aliases.get(name)
+        && substituted_names.insert(name.clone())
+    {
+        let mut replacement = parser::parse_words(value).expect("alias values are checked when defined");
+        replacement.extend(words.drain(1..));
+        words = replacement;
     }
+    words
 }
 
 pub fn run(args: &[String], aliases: &mut Aliases, out: &mut dyn Write, err: &mut dyn Write) -> io::Result<bool> {
@@ -22,27 +29,28 @@ pub fn run(args: &[String], aliases: &mut Aliases, out: &mut dyn Write, err: &mu
         return Ok(true);
     }
 
-    // The line is split on whitespace, so `ll='ls -la'` arrives as `ll='ls` and `-la'`.
-    let definition = args.join(" ");
-    match definition.split_once('=') {
-        Some((name, _)) if name.is_empty() || name.contains(' ') => {
-            writeln!(err, "alias: {definition}: invalid alias name")?;
-            Ok(false)
-        }
-        Some((name, value)) => {
-            let value = value.trim_matches(['\'', '"']);
-            aliases.insert(name.to_string(), value.to_string());
-            Ok(true)
-        }
-        None => match aliases.get(&definition) {
-            Some(value) => {
-                writeln!(out, "alias {definition}='{value}'")?;
-                Ok(true)
+    let mut succeeded = true;
+    for arg in args {
+        match arg.split_once('=') {
+            Some((name, value)) if is_valid_name(name) && parser::parse_words(value).is_ok() => {
+                aliases.insert(name.to_string(), value.to_string());
             }
-            None => {
-                writeln!(err, "alias: {definition}: not found")?;
-                Ok(false)
+            Some(_) => {
+                writeln!(err, "alias: {arg}: invalid alias")?;
+                succeeded = false;
             }
-        },
+            None => match aliases.get(arg) {
+                Some(value) => writeln!(out, "alias {arg}='{value}'")?,
+                None => {
+                    writeln!(err, "alias: {arg}: not found")?;
+                    succeeded = false;
+                }
+            },
+        }
     }
+    Ok(succeeded)
+}
+
+fn is_valid_name(name: &str) -> bool {
+    !name.is_empty() && !name.contains(char::is_whitespace)
 }

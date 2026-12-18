@@ -1,7 +1,24 @@
 use std::path::Path;
 
-pub fn expand_words(words: &[&str]) -> Vec<String> {
-    words.iter().map(|word| expand_tilde(word)).map(|word| expand_dot(&word)).flat_map(|word| expand_star(&word)).collect()
+use crate::parser::{Part, Word};
+
+pub fn expand(word: &Word, variable: impl Fn(&str) -> String) -> Vec<String> {
+    let mut text = substitute_variables(word, variable);
+    if matches!(word.first(), Some(Part::Unquoted(_))) {
+        text = expand_dot(&expand_tilde(&text));
+    }
+
+    let has_wildcard = word.iter().any(|part| matches!(part, Part::Unquoted(unquoted) if unquoted.contains('*')));
+    if has_wildcard { expand_star(&text) } else { vec![text] }
+}
+
+pub fn substitute_variables(word: &Word, variable: impl Fn(&str) -> String) -> String {
+    word.iter()
+        .map(|part| match part {
+            Part::Unquoted(text) | Part::Quoted(text) => text.clone(),
+            Part::Variable(name) => variable(name),
+        })
+        .collect()
 }
 
 fn expand_tilde(word: &str) -> String {
@@ -29,10 +46,6 @@ fn replace_prefix(word: &str, prefix: char, replacement: &str) -> String {
 }
 
 fn expand_star(word: &str) -> Vec<String> {
-    if !word.contains('*') {
-        return vec![word.to_string()];
-    }
-
     let start = if word.starts_with('/') { "/" } else { "" };
     let mut paths = vec![start.to_string()];
 
